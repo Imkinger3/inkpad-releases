@@ -1,0 +1,130 @@
+name: Build InkPad (GTK)
+
+# Builds the GTK4 edition from the private source repo and publishes it here as a PRE-release
+# (the Godot app's updater reads releases/latest, which skips pre-releases).
+# Public repos get free Actions minutes; the source is checked out with a read-only deploy key
+# (secret INKPAD_SOURCE_DEPLOY_KEY) and never published — only these build logs are public.
+# Started by hand only (Actions → "Build InkPad (GTK)" → Run workflow); forks never see the key.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v (e.g. 0.45.0)"
+        required: true
+        type: string
+      ref:
+        description: "Source branch, tag or commit of the private repo"
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-gtk
+  cancel-in-progress: false
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed base-devel git openssh gtk4 librsvg pkgconf rust
+      - name: Source (private, read-only deploy key)
+        uses: actions/checkout@v4
+        with:
+          repository: Imkinger3/inkpad
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.INKPAD_SOURCE_DEPLOY_KEY }}
+          path: src
+      - name: Build and stage
+        run: src/packaging/gtk/stage-linux.sh
+      - name: Package (makepkg)
+        run: |
+          useradd -m builder
+          cp -r src/packaging/gtk /home/builder/pkg
+          sed -i "s/^pkgver=.*/pkgver=${{ inputs.version }}/" /home/builder/pkg/PKGBUILD
+          chown -R builder /home/builder/pkg
+          su builder -c "cd /home/builder/pkg && makepkg -f --nodeps --noconfirm"
+          mkdir -p out && cp /home/builder/pkg/*.pkg.tar.zst out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: out/*.pkg.tar.zst
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gcc
+      - name: Source (private, read-only deploy key)
+        uses: actions/checkout@v4
+        with:
+          repository: Imkinger3/inkpad
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.INKPAD_SOURCE_DEPLOY_KEY }}
+          path: src
+      - name: PDFium (pinned build 8125, checksum checked)
+        run: |
+          curl -fsSL -o /tmp/pdfium.tgz "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8125/pdfium-win-x64.tgz"
+          echo "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b  /tmp/pdfium.tgz" | sha256sum -c
+          mkdir -p /tmp/pdfium && tar -xzf /tmp/pdfium.tgz -C /tmp/pdfium
+      - name: Build and stage
+        run: PDFIUM_DLL=/tmp/pdfium/bin/pdfium.dll src/packaging/gtk/stage-windows.sh
+      - name: Smoke start (must stay running with all DLLs found)
+        run: |
+          cd src/packaging/gtk/stage-win/bin
+          (PATH=/usr/bin ./inkpad-gtk.exe &) ; sleep 8
+          if tasklist //FI "IMAGENAME eq inkpad-gtk.exe" | grep -qi inkpad-gtk; then
+            echo "started OK"; taskkill //F //IM inkpad-gtk.exe
+          else
+            echo "inkpad-gtk.exe did not stay running (missing DLL?)"; exit 1
+          fi
+      - name: Installer (Inno Setup) and portable zip
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y | Out-Null
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=${{ inputs.version }}" "/DStageDir=stage-win" "/DOutputDir=dist" "src\packaging\gtk\inkpad-gtk.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item "src\packaging\gtk\dist\*.exe" out\
+          Compress-Archive -Path "src\packaging\gtk\stage-win\*" -DestinationPath "out\InkPad-GTK-${{ inputs.version }}-windows-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
+
+  publish:
+    needs: [arch, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Pre-release gtk-v${{ inputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd assets && sha256sum * > SHA256SUMS.txt && cd ..
+          gh release delete "gtk-v${{ inputs.version }}" -R "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "gtk-v${{ inputs.version }}" assets/* \
+            -R "${{ github.repository }}" --prerelease \
+            --title "InkPad (GTK) ${{ inputs.version }} — preview" \
+            --notes "Native GTK4 edition of InkPad. Installs next to the Godot app (own name, folder and shortcuts). Arch: \`sudo pacman -U inkpad-gtk-*.pkg.tar.zst\`. Windows: run InkPad-GTK-Setup-*.exe, or unzip the portable build and run bin\\inkpad-gtk.exe."
