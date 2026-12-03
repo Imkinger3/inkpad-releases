@@ -32,7 +32,7 @@ jobs:
       image: archlinux:latest
     steps:
       - name: Tools
-        run: pacman -Syu --noconfirm --needed base-devel git openssh gtk4 librsvg pkgconf rust
+        run: pacman -Syu --noconfirm --needed base-devel git openssh gtk4 librsvg pkgconf rust unzip
       - name: Source (private, read-only deploy key)
         uses: actions/checkout@v4
         with:
@@ -67,6 +67,7 @@ jobs:
           update: true
           install: >-
             git
+            unzip
             mingw-w64-ucrt-x86_64-gtk4
             mingw-w64-ucrt-x86_64-librsvg
             mingw-w64-ucrt-x86_64-rust
@@ -84,8 +85,13 @@ jobs:
           curl -fsSL -o /tmp/pdfium.tgz "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8125/pdfium-win-x64.tgz"
           echo "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b  /tmp/pdfium.tgz" | sha256sum -c
           mkdir -p /tmp/pdfium && tar -xzf /tmp/pdfium.tgz -C /tmp/pdfium
+      - name: ONNX Runtime (pinned 1.32.0, checksum checked)
+        run: |
+          curl -fsSL -o /tmp/ort.whl "https://files.pythonhosted.org/packages/a9/3e/27039badc39a1b01628b6b40b1ff1bf4a886e6dfb2f311c483606b7c86f7/onnxruntime-1.32.0-cp312-cp312-win_amd64.whl"
+          echo "efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40  /tmp/ort.whl" | sha256sum -c
+          mkdir -p /tmp/ort && unzip -q -j /tmp/ort.whl "onnxruntime/capi/onnxruntime.dll" "onnxruntime/capi/onnxruntime_providers_shared.dll" -d /tmp/ort
       - name: Build and stage
-        run: PDFIUM_DLL=/tmp/pdfium/bin/pdfium.dll src/packaging/gtk/stage-windows.sh
+        run: PDFIUM_DLL=/tmp/pdfium/bin/pdfium.dll ORT_DIR=/tmp/ort src/packaging/gtk/stage-windows.sh
       - name: Smoke start (must stay running with all DLLs found)
         run: |
           cd src/packaging/gtk/stage-win/bin
