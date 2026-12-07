@@ -17,6 +17,11 @@ on:
         required: true
         default: main
         type: string
+      publish:
+        description: "Publish as a pre-release (the in-app updater offers it to everyone). Off = a private test build: Windows only, download it from the run's artifacts"
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -27,6 +32,7 @@ concurrency:
 
 jobs:
   arch:
+    if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -117,6 +123,7 @@ jobs:
           path: out/*
 
   publish:
+    if: ${{ inputs.publish }}
     needs: [arch, windows]
     runs-on: ubuntu-latest
     steps:
