@@ -31,6 +31,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Must pass before anything is published (pushes to the source repo run no tests).
+  tests:
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Source (private, read-only deploy key)
+        uses: actions/checkout@v4
+        with:
+          repository: Imkinger3/inkpad
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.INKPAD_SOURCE_DEPLOY_KEY }}
+          path: src
+      - name: GTK4 development headers
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev librsvg2-common pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Core tests
+        working-directory: src/core
+        run: ./fetch-pdfium.sh && cargo test --quiet
+      - name: GTK app tests
+        working-directory: src/apps/gtk
+        run: cargo test --quiet
+
   arch:
     if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
@@ -124,7 +148,7 @@ jobs:
 
   publish:
     if: ${{ inputs.publish }}
-    needs: [arch, windows]
+    needs: [tests, arch, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
