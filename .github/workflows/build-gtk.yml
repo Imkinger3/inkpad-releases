@@ -59,7 +59,8 @@ jobs:
     if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
     container:
-      image: archlinux:latest
+      # Arch's official image on GitHub's registry (Docker Hub rate-limits the runners: 429)
+      image: ghcr.io/archlinux/archlinux:latest
     steps:
       - name: Tools
         run: pacman -Syu --noconfirm --needed base-devel git openssh gtk4 librsvg pkgconf rust unzip
