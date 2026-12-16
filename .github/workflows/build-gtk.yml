@@ -132,6 +132,15 @@ jobs:
           else
             echo "inkpad-gtk.exe did not stay running (missing DLL?)"; exit 1
           fi
+      - name: Writing speed test (must not crash InkPad; Software must run)
+        timeout-minutes: 5
+        run: |
+          cd src/packaging/gtk/stage-win/bin
+          rc=0
+          PATH=/usr/bin INKPAD_DEV_SCRIPT=speedtest ./inkpad-gtk.exe > /tmp/speed.txt 2>/tmp/speed-err.txt || rc=$?
+          cat /tmp/speed.txt; tail -20 /tmp/speed-err.txt
+          [ "$rc" = 0 ] || { echo "InkPad crashed in the speed test (exit $rc)"; exit 1; }
+          grep -q 'Software: .*fps' /tmp/speed.txt || { echo "the Software test window didn't run"; exit 1; }
       - name: Installer (Inno Setup) and portable zip
         shell: pwsh
         run: |
