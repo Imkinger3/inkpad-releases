@@ -1,7 +1,8 @@
 name: Build InkPad (GTK)
 
-# Builds the GTK4 edition from the private source repo and publishes it here as a PRE-release
-# (the Godot app's updater reads releases/latest, which skips pre-releases).
+# Builds the GTK4 edition from the private source repo and publishes it here as the
+# latest release, tagged vX.Y.Z (releases up to 0.49.9 are tagged gtk-vX.Y.Z; the in-app updater reads both).
+# Keep `models-v1` a pre-release so it never becomes "latest".
 # Public repos get free Actions minutes; the source is checked out with a read-only deploy key
 # (secret INKPAD_SOURCE_DEPLOY_KEY) and never published — only these build logs are public.
 # Started by hand only (Actions → "Build InkPad (GTK)" → Run workflow); forks never see the key.
@@ -18,7 +19,7 @@ on:
         default: main
         type: string
       publish:
-        description: "Publish as a pre-release (the in-app updater offers it to everyone). Off = a private test build: Windows only, download it from the run's artifacts"
+        description: "Publish as the latest release (the in-app updater offers it to everyone). Off = a private test build: Windows only, download it from the run's artifacts"
         required: true
         default: true
         type: boolean
@@ -165,13 +166,13 @@ jobs:
         with:
           path: assets
           merge-multiple: true
-      - name: Pre-release gtk-v${{ inputs.version }}
+      - name: Release v${{ inputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd assets && sha256sum * > SHA256SUMS.txt && cd ..
-          gh release delete "gtk-v${{ inputs.version }}" -R "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "gtk-v${{ inputs.version }}" assets/* \
-            -R "${{ github.repository }}" --prerelease \
-            --title "InkPad (GTK) ${{ inputs.version }} — preview" \
-            --notes "Native GTK4 edition of InkPad. Installs next to the Godot app (own name, folder and shortcuts). Arch: \`sudo pacman -U inkpad-gtk-*.pkg.tar.zst\`. Windows: run InkPad-GTK-Setup-*.exe, or unzip the portable build and run bin\\inkpad-gtk.exe."
+          gh release delete "v${{ inputs.version }}" -R "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v${{ inputs.version }}" assets/* \
+            -R "${{ github.repository }}" --latest \
+            --title "InkPad ${{ inputs.version }}" \
+            --notes "InkPad for Windows and Linux. Windows: run \`InkPad-GTK-Setup-*.exe\`, or unzip the portable build and run \`bin\\inkpad-gtk.exe\`. Arch Linux: \`sudo pacman -U inkpad-gtk-*.pkg.tar.zst\`."

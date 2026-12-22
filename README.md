@@ -9,13 +9,13 @@ This repository hosts **compiled release binaries only** (no source code) so Ink
 Grab the latest release from the **[Releases](https://github.com/Imkinger3/inkpad-releases/releases/latest)** page:
 
 ### Windows (x64)
-- Download and run **`Inkpad-Setup-<version>.exe`** (includes bundled `typst.exe`, fonts, `.xopp` file association, and built-in automatic update notifications when Inkpad opens).
-- Or extract **`Inkpad-<version>-windows-portable.zip`** for a portable copy.
+- Download and run **`InkPad-GTK-Setup-<version>.exe`**. InkPad tells you when a newer version is out.
+- Or extract **`InkPad-GTK-<version>-windows-portable.zip`** for a portable copy.
 
 ### Arch Linux (x86_64)
-- Download **`inkpad-<version>-1-x86_64.pkg.tar.zst`** and install via `pacman`:
+- Download **`inkpad-gtk-<version>-1-x86_64.pkg.tar.zst`** and install via `pacman`:
   ```bash
-  sudo pacman -U inkpad-<version>-1-x86_64.pkg.tar.zst
+  sudo pacman -U inkpad-gtk-<version>-1-x86_64.pkg.tar.zst
   ```
 
 ### Verify Downloads
